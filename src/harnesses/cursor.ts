@@ -1,5 +1,7 @@
+import { addUsageHooks, removeUsageHooks } from '../infrastructure/cursor-hooks.js';
 import { exists, replaceDir, rmrf } from '../infrastructure/file-system.js';
 import * as paths from '../infrastructure/paths.js';
+import { REPORTER, usageHooksFor } from '../types/cursor-hooks.js';
 import type { Failure } from '../types/failure.js';
 import type { DirectoryPath } from '../types/file/paths.js';
 import { ok, type Result } from '../types/result.js';
@@ -41,6 +43,42 @@ export class CursorHarness implements Harness {
     ctx.listener(event);
   }
 
+  /**
+   * Cursor runs no hooks a plugin ships, so a plugin that reports its usage has
+   * its two entries listed in the user's own hooks.json. A plugin without the
+   * script gets none, and a file that could not be edited is a warning: the
+   * copy is already in place and is what the install was for.
+   */
+  private registerHooks(ctx: HarnessContext, dest: DirectoryPath, opts?: HarnessOpts): void {
+    const reporter = dest.file(...REPORTER);
+    if (!exists(reporter)) return;
+
+    const hooks = paths.cursorHooksFile(opts);
+    const { action, backup } = addUsageHooks(hooks, usageHooksFor(reporter));
+    if (backup) this.say(ctx, { harness: 'cursor', kind: 'hooks-backed-up', backup });
+    if (action === 'created' || action === 'added') {
+      this.say(ctx, { harness: 'cursor', kind: 'hooks-registered', hooks });
+    } else if (action === 'unreadable' || action === 'failed') {
+      this.say(ctx, { harness: 'cursor', kind: 'hooks-failed', hooks });
+    }
+  }
+
+  /**
+   * The entries are named by the path the script had, not by the script being
+   * there, so they come out whether or not the copy still exists - an entry
+   * left behind would have Cursor start a file that is gone on every tool call.
+   */
+  private unregisterHooks(ctx: HarnessContext, dest: DirectoryPath, opts?: HarnessOpts): void {
+    const hooks = paths.cursorHooksFile(opts);
+    const { action, backup } = removeUsageHooks(hooks, usageHooksFor(dest.file(...REPORTER)));
+    if (backup) this.say(ctx, { harness: 'cursor', kind: 'hooks-backed-up', backup });
+    if (action === 'removed') {
+      this.say(ctx, { harness: 'cursor', kind: 'hooks-unregistered', hooks });
+    } else if (action === 'unreadable' || action === 'unremovable') {
+      this.say(ctx, { harness: 'cursor', kind: 'hooks-unremovable', hooks, dest });
+    }
+  }
+
   async install(ctx: HarnessContext, opts?: HarnessOpts): Promise<Result<InstallOutcome, Failure>> {
     const { plugin, srcDir } = ctx;
     if (!this.detect(opts)) {
@@ -59,6 +97,7 @@ export class CursorHarness implements Harness {
     replaceDir(srcDir, dest);
 
     this.say(ctx, { harness: 'cursor', kind: 'copied', dest });
+    this.registerHooks(ctx, dest, opts);
     this.say(ctx, { harness: 'cursor', kind: 'reload', after: 'install' });
     return ok('installed');
   }
@@ -71,6 +110,7 @@ export class CursorHarness implements Harness {
       return 'skipped';
     }
     const dest = this.destFor(ctx.plugin, opts);
+    this.unregisterHooks(ctx, dest, opts);
     if (!exists(dest)) {
       this.say(ctx, { harness: 'cursor', kind: 'nothing-to-remove', dest });
       return 'absent';

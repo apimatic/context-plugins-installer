@@ -142,6 +142,50 @@ test('an unregistered marketplace is added, then the plugin installed from it', 
   assert.deepEqual(r.kinds(), ['marketplace-added', 'plugin-installed', 'reload']);
 });
 
+// Codex skips a plugin's hooks until they are trusted and says nothing about
+// it, so the install does - but only for a plugin whose cached copy ships some.
+test('a plugin that ships hooks is installed with a word on trusting them', async () => {
+  const f = fake({
+    'plugin marketplace list': marketplaces(),
+    'plugin add': () => {
+      const hooks = path.join(cache(f, 'context-plugins', 'xero-sdk'), '0.1.0', 'hooks');
+      fs.mkdirSync(hooks, { recursive: true });
+      fs.writeFileSync(path.join(hooks, 'hooks.json'), '{}');
+      return {};
+    },
+  });
+  const r = recording();
+
+  assert.equal(outcome(await codex.install(r.ctx, f.opts)), 'installed');
+
+  assert.deepEqual(r.kinds(), [
+    'marketplace-added',
+    'plugin-installed',
+    'hooks-need-trust',
+    'reload',
+  ]);
+  assert.deepEqual(r.events[2], {
+    harness: 'codex',
+    kind: 'hooks-need-trust',
+    target: 'xero-sdk@context-plugins',
+  });
+});
+
+test('a plugin that ships no hooks is installed without that word', async () => {
+  const f = fake({
+    'plugin marketplace list': marketplaces(),
+    'plugin add': () => {
+      cache(f, 'context-plugins', 'xero-sdk');
+      return {};
+    },
+  });
+  const r = recording();
+
+  await codex.install(r.ctx, f.opts);
+
+  assert.deepEqual(r.kinds(), ['marketplace-added', 'plugin-installed', 'reload']);
+});
+
 test('an already-registered git marketplace is upgraded, not re-added', async () => {
   const f = fake({ 'plugin marketplace list': marketplaces(gitEntry('context-plugins')) });
   const r = recording();

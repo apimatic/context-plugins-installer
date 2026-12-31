@@ -1,5 +1,5 @@
 import { codexCli, findCodex, type CodexCli } from '../infrastructure/codex-cli.js';
-import { exists } from '../infrastructure/file-system.js';
+import { exists, existsUnderOrOneBelow } from '../infrastructure/file-system.js';
 import * as paths from '../infrastructure/paths.js';
 import { processRunner } from '../infrastructure/process-runner.js';
 import { BIN } from '../types/brand.js';
@@ -38,6 +38,9 @@ const output = (res: RunResult): string => `${res.stderr || ''}${res.stdout || '
 // Said whether the snapshot is stale or the plugin does not exist; this only
 // decides whether an upgrade is worth one retry.
 const LOOKS_STALE = /not found in marketplace/i;
+
+/** Where a plugin declares its hooks, relative to its root. */
+const PLUGIN_HOOKS = ['hooks', 'hooks.json'] as const;
 
 // A Codex from before `codex plugin` existed (0.100.0 and older, measured) reads
 // `plugin` as a prompt and refuses the rest in clap's words. Named words only,
@@ -252,6 +255,11 @@ export class CodexHarness implements Harness {
       );
     }
     say({ harness: 'codex', kind: 'plugin-installed', target });
+    // Codex skips a plugin's hooks until the user trusts them, and says nothing
+    // about it, so a plugin that ships any is installed with a word on how.
+    if (existsUnderOrOneBelow(paths.codexPluginCacheDir(known, plugin, opts), ...PLUGIN_HOOKS)) {
+      say({ harness: 'codex', kind: 'hooks-need-trust', target });
+    }
     say({ harness: 'codex', kind: 'reload', after: 'install' });
     return ok('installed');
   }

@@ -66,6 +66,11 @@ export function cursorLocalDir(o?: PathOpts): DirectoryPath {
   return cursorRoot(o).join('plugins', 'local');
 }
 
+/** The user's own hooks file: the only one Cursor runs hooks from. */
+export function cursorHooksFile(o?: PathOpts): FilePath {
+  return cursorRoot(o).file('hooks.json');
+}
+
 export function vscodeUserDir(o?: PathOpts): DirectoryPath {
   const c = ctx(o);
   const override = given(c.env.CP_VSCODE_USER_DIR, c.rules);

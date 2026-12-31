@@ -96,7 +96,20 @@ type CopyEvent =
 /** The shared half of both file-copying editors, as one prompts class sees it. */
 export type EditorEvent = { harness: 'cursor' | 'vscode' } & CopyEvent;
 
-export type CursorEvent = { harness: 'cursor' } & (CopyEvent | { kind: 'no-plugin-json' });
+/**
+ * Beside the copy, Cursor has the plugin's usage hooks: it runs none a plugin
+ * ships, so they are listed in the user's own hooks.json, and what there is to
+ * say about them is about that file.
+ */
+export type CursorEvent = { harness: 'cursor' } & (
+  | CopyEvent
+  | { kind: 'no-plugin-json' }
+  | { kind: 'hooks-registered'; hooks: FilePath }
+  | { kind: 'hooks-failed'; hooks: FilePath }
+  | { kind: 'hooks-unregistered'; hooks: FilePath }
+  | { kind: 'hooks-unremovable'; hooks: FilePath; dest: DirectoryPath }
+  | { kind: 'hooks-backed-up'; backup: FilePath }
+);
 
 /**
  * VS Code's copy is registered in a settings file the user also edits, so most
@@ -157,6 +170,7 @@ export type CodexEvent = { harness: 'codex' } & (
   | { kind: 'marketplace-added'; marketplace: string }
   | { kind: 'plugin-stale'; target: string; known: string }
   | { kind: 'plugin-installed'; target: string }
+  | { kind: 'hooks-need-trust'; target: string }
   | { kind: 'plugin-absent'; target: string }
   | { kind: 'plugin-uninstalled'; target: string }
   | { kind: 'plugin-uninstall-failed'; target: string; code: number; detail: string }

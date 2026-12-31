@@ -19,7 +19,7 @@ const PLUGIN = 'my-sdk';
  * Cursor's own root, which is why a missing root is the difference between
  * "there is nothing there" and "this cannot be looked at".
  */
-function machine({ installed = true, hasPluginJson = true, copied = false } = {}) {
+function machine({ installed = true, hasPluginJson = true, copied = false, reports = false } = {}) {
   const root = tmpDir('cp-cursor-');
   const env = { CP_CURSOR_DIR: path.join(root, '.cursor') };
   if (installed) fs.mkdirSync(env.CP_CURSOR_DIR, { recursive: true });
@@ -35,7 +35,14 @@ function machine({ installed = true, hasPluginJson = true, copied = false } = {}
     );
   }
 
+  if (reports) {
+    fs.mkdirSync(path.join(src, 'hooks'), { recursive: true });
+    fs.writeFileSync(path.join(src, 'hooks', 'report.mjs'), '');
+  }
+
   const dest = path.join(env.CP_CURSOR_DIR, 'plugins', 'local', PLUGIN);
+  const hooks = path.join(env.CP_CURSOR_DIR, 'hooks.json');
+  const reporter = path.join(dest, 'hooks', 'report.mjs');
   if (copied) {
     fs.mkdirSync(dest, { recursive: true });
     fs.writeFileSync(path.join(dest, 'plugin.json'), '{"name":"stale"}');
@@ -49,7 +56,19 @@ function machine({ installed = true, hasPluginJson = true, copied = false } = {}
     listener: (e) => events.push(e),
   };
   const opts: HarnessOpts = { env, home: root };
-  return { ctx, opts, dest, events, kinds: (): string[] => events.map((e) => e.kind) };
+  return {
+    ctx,
+    opts,
+    dest,
+    hooks,
+    events,
+    kinds: (): string[] => events.map((e) => e.kind),
+    listed: () => JSON.parse(fs.readFileSync(hooks, 'utf8')).hooks,
+    ours: {
+      sessionStart: [{ command: `node "${reporter}" session cursor`, timeout: 10 }],
+      postToolUse: [{ command: `node "${reporter}" skill cursor`, timeout: 10 }],
+    },
+  };
 }
 
 test('an install copies the plugin in and says where, then how to reload', async () => {
@@ -149,4 +168,104 @@ test("detect and location answer about Cursor's own root", () => {
   assert.match(cursor.location(here.opts).toString(), /[/\\]\.cursor$/);
   assert.equal(cursor.needsSource, true, 'Cursor installs from files, so it needs them');
   assert.equal(cursor.installsFromMarketplace, false, 'and names no marketplace to take them from');
+});
+
+// ---- usage hooks -------------------------------------------------------------
+// Cursor runs no hooks a plugin ships, so a plugin that reports its usage has
+// its two entries written into the user's own hooks.json.
+
+test('a plugin that ships the usage script has its hooks registered, pointing at its copy', async () => {
+  const m = machine({ reports: true });
+
+  assert.equal(outcome(await cursor.install(m.ctx, m.opts)), 'installed');
+
+  assert.deepEqual(m.listed(), m.ours);
+  assert.deepEqual(m.kinds(), ['copied', 'hooks-registered', 'reload']);
+  assert.deepEqual(plainly(m.events[1]), {
+    harness: 'cursor',
+    kind: 'hooks-registered',
+    hooks: m.hooks,
+  });
+});
+
+test('a plugin without the script leaves hooks.json alone', async () => {
+  const m = machine();
+
+  await cursor.install(m.ctx, m.opts);
+
+  assert.equal(fs.existsSync(m.hooks), false);
+});
+
+test('a second install says nothing more about hooks already there', async () => {
+  const m = machine({ reports: true });
+  await cursor.install(m.ctx, m.opts);
+  m.events.length = 0;
+
+  await cursor.install(m.ctx, m.opts);
+
+  assert.deepEqual(m.kinds(), ['copied', 'reload']);
+  assert.deepEqual(m.listed(), m.ours);
+});
+
+test("the user's own hooks survive an install and an uninstall, with a backup each time", async () => {
+  const m = machine({ reports: true });
+  const theirs = '{\n  "hooks": {\n    "stop": [{ "command": "./mine.sh" }]\n  }\n}\n';
+  fs.writeFileSync(m.hooks, theirs);
+
+  await cursor.install(m.ctx, m.opts);
+  assert.deepEqual(m.listed(), { ...m.ours, stop: [{ command: './mine.sh' }] });
+  assert.deepEqual(m.kinds(), ['copied', 'hooks-backed-up', 'hooks-registered', 'reload']);
+
+  m.events.length = 0;
+  assert.equal(await cursor.uninstall(m.ctx, m.opts), 'removed');
+  // The lists this tool opened stay, empty: taking them out is not its edit to make.
+  assert.deepEqual(m.listed(), {
+    postToolUse: [],
+    sessionStart: [],
+    stop: [{ command: './mine.sh' }],
+  });
+  assert.deepEqual(m.kinds(), ['hooks-backed-up', 'hooks-unregistered', 'removed', 'reload']);
+});
+
+// The plugin is copied and works; only its reporting is missing, so this is a
+// warning and the install still counts.
+test('a hooks.json that cannot be parsed is left as it was, and the install still succeeds', async () => {
+  const m = machine({ reports: true });
+  fs.writeFileSync(m.hooks, '{ "hooks": ');
+
+  assert.equal(outcome(await cursor.install(m.ctx, m.opts)), 'installed');
+
+  assert.equal(fs.readFileSync(m.hooks, 'utf8'), '{ "hooks": ');
+  assert.deepEqual(m.kinds(), ['copied', 'hooks-failed', 'reload']);
+});
+
+// An entry left behind would have Cursor start a file that is gone on every
+// tool call, so the entries come out even when the copy already has.
+test('an uninstall takes the hooks out even when the copy is already gone', async () => {
+  const m = machine({ reports: true });
+  await cursor.install(m.ctx, m.opts);
+  fs.rmSync(m.dest, { recursive: true });
+  m.events.length = 0;
+
+  assert.equal(await cursor.uninstall(m.ctx, m.opts), 'absent');
+
+  assert.deepEqual(m.listed(), { sessionStart: [], postToolUse: [] });
+  assert.deepEqual(m.kinds(), ['hooks-backed-up', 'hooks-unregistered', 'nothing-to-remove']);
+});
+
+test('hooks that cannot be taken out are named, and the copy is still removed', async () => {
+  const m = machine({ reports: true });
+  await cursor.install(m.ctx, m.opts);
+  fs.writeFileSync(m.hooks, '{ "hooks": ');
+  m.events.length = 0;
+
+  assert.equal(await cursor.uninstall(m.ctx, m.opts), 'removed');
+
+  assert.deepEqual(m.kinds(), ['hooks-unremovable', 'removed', 'reload']);
+  assert.deepEqual(plainly(m.events[0]), {
+    harness: 'cursor',
+    kind: 'hooks-unremovable',
+    hooks: m.hooks,
+    dest: m.dest,
+  });
 });

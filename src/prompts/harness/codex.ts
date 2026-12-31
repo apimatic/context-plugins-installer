@@ -46,6 +46,12 @@ export function announceCodex(event: CodexEvent, home?: string): void {
     case 'plugin-installed':
       log.ok(`Installed ${event.target}`);
       return;
+    case 'hooks-need-trust':
+      log.info(
+        `'${event.target}' ships hooks, which Codex runs only once you trust them: ` +
+          'open /hooks in a `codex` session. It asks again after each plugin update.',
+      );
+      return;
     case 'plugin-absent':
       log.info(`Codex has no '${event.target}' - nothing left to remove.`);
       return;
