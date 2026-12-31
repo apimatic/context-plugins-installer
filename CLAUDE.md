@@ -394,7 +394,7 @@ decision needs a fact from the world, the fact is a parameter.
 
 ### `src/infrastructure/` - the world, and it never prints
 
-Nineteen modules over the file system, the network, the process table, the
+Twenty modules over the file system, the network, the process table, the
 `claude` binary and the state files. Two rules hold across all of them, and both
 are lint-enforced: they answer with a `Result` rather than throwing, and they
 say nothing. Whether anyone hears a diagnostic depends on `--verbose`, which is
@@ -749,6 +749,28 @@ but a skip keeps the run green as well. That record write also keeps every
 previously recorded editor this run asked but did not (re)install into:
 `recordInstall` replaces the known targets, and a re-install whose later
 editor fails must not shrink the row under the copy that editor still loads.
+
+**Usage hooks.** A generated plugin may ship `hooks/report.mjs`, a script the editor runs
+from the plugin's own `hooks/hooks.json` to report a session start and the integration or
+upgrade route (codegen-v2 writes both files; this repo does not own the script). It reads
+this tool's `telemetry.json` for the machine id and honours every opt-out above, sends
+nothing when that file is missing, and is why `COLLECTED` describes those two events and
+`NOTICE_VERSION` exists: the notice is remembered by version, so raising the number shows
+a changed inventory once to a machine that already saw an older one. Claude Code and VS
+Code run the plugin's hooks as they are. Cursor runs none a plugin ships, only the user's
+own `~/.cursor/hooks.json`, so the Cursor harness lists the plugin's two entries there
+(`types/cursor-hooks.ts` for what they are, `infrastructure/cursor-hooks.ts` for the edit)
+when the copy holds the script, and takes them out on uninstall - before the copy is looked
+for, because an entry left behind has Cursor start a missing file on every tool call. The
+command names the plugin's own copy of the script, which is what makes an entry
+recognisable as this tool's for that plugin. The skill load is read on `postToolUse`
+rather than `preToolUse`, so nothing the script does can stand between Cursor and a tool
+call. That file is the user's, so it follows the settings.json rule and adds one: a
+splice is written only after the result parses and differs from the original by these
+entries and nothing else, and anything short of that - a file that is not JSON, an event
+key outside `hooks` - leaves it untouched and is a warning, never a failed install. Codex
+skips a plugin's hooks until the user trusts them in `/hooks` and says nothing, so its
+harness says it (`hooks-need-trust`) when the cached copy ships `hooks/hooks.json`.
 
 To add an editor, use the
 `add-harness` skill (`.claude/skills/add-harness/`) - it lists the hand-written
