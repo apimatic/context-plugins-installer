@@ -62,6 +62,25 @@ export function exists(target: PathArg): boolean {
   }
 }
 
+/**
+ * Whether a file sits at this path under the directory or under one of the
+ * folders directly inside it - the shape of a cache that keeps one folder per
+ * version, asked without knowing which version is there.
+ */
+export function existsUnderOrOneBelow(dir: PathArg, ...parts: string[]): boolean {
+  const root = pathString(dir);
+  let below: string[];
+  try {
+    below = fs
+      .readdirSync(root, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => path.join(root, entry.name));
+  } catch {
+    return false;
+  }
+  return [root, ...below].some((candidate) => exists(path.join(candidate, ...parts)));
+}
+
 export function isDirNonEmpty(dir: PathArg): boolean {
   const target = pathString(dir);
   try {

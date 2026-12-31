@@ -23,6 +23,8 @@ const CODE_USER = new DirectoryPath('/home/dev/.config/Code/User', POSIX);
 const DEST = new DirectoryPath('/home/dev/.cursor/plugins/local/my-sdk', POSIX);
 const SETTINGS = new FilePath('/home/dev/.config/Code/User/settings.json', POSIX);
 const BACKUP = new FilePath('/home/dev/.config/Code/User/settings.json.bak-20260907', POSIX);
+const HOOKS = new FilePath('/home/dev/.cursor/hooks.json', POSIX);
+const HOOKS_BACKUP = new FilePath('/home/dev/.cursor/hooks.json.bak-20260907', POSIX);
 const CODEX_CACHE = new DirectoryPath('/home/dev/.codex/plugins/cache/apimatic/my-sdk', POSIX);
 
 type Line = [level: 'ok' | 'info' | 'warn' | 'debug', text: string];
@@ -109,6 +111,40 @@ const CASES: [HarnessEvent, Line[]][] = [
         'Plugin has no .cursor-plugin/plugin.json - Cursor may not list it. Installing anyway.',
       ],
     ],
+  ],
+  // Cursor's hooks file, which is the user's: every line names it.
+  [
+    { harness: 'cursor', kind: 'hooks-registered', hooks: HOOKS },
+    [['info', "Registered the plugin's usage hooks in ~/.cursor/hooks.json"]],
+  ],
+  [
+    { harness: 'cursor', kind: 'hooks-failed', hooks: HOOKS },
+    [
+      [
+        'warn',
+        'Could not edit ~/.cursor/hooks.json - left it as it was. ' +
+          'The plugin is installed; Cursor will not report its usage.',
+      ],
+    ],
+  ],
+  [
+    { harness: 'cursor', kind: 'hooks-unregistered', hooks: HOOKS },
+    [['info', "Unregistered the plugin's usage hooks from ~/.cursor/hooks.json"]],
+  ],
+  [
+    { harness: 'cursor', kind: 'hooks-unremovable', hooks: HOOKS, dest: DEST },
+    [
+      [
+        'warn',
+        '~/.cursor/hooks.json still lists hooks for ~/.cursor/plugins/local/my-sdk ' +
+          'that could not be taken out safely.',
+      ],
+      ['info', 'Remove those entries by hand.'],
+    ],
+  ],
+  [
+    { harness: 'cursor', kind: 'hooks-backed-up', backup: HOOKS_BACKUP },
+    [['debug', 'Backed up hooks.json -> hooks.json.bak-20260907']],
   ],
 
   // VS Code's settings file. The two that ask the user to write the entry
@@ -307,6 +343,16 @@ const CASES: [HarnessEvent, Line[]][] = [
   [
     { harness: 'codex', kind: 'plugin-installed', target: 'my-sdk@apimatic' },
     [['ok', 'Installed my-sdk@apimatic']],
+  ],
+  [
+    { harness: 'codex', kind: 'hooks-need-trust', target: 'my-sdk@apimatic' },
+    [
+      [
+        'info',
+        "'my-sdk@apimatic' ships hooks, which Codex runs only once you trust them: " +
+          'open /hooks in a `codex` session. It asks again after each plugin update.',
+      ],
+    ],
   ],
   [
     { harness: 'codex', kind: 'plugin-absent', target: 'my-sdk@apimatic' },

@@ -40,7 +40,18 @@ export const COLLECTED =
   'the marketplace when it is the built-in one, ' +
   'the command, OS, CPU architecture, Node and CLI version, whether the run was interactive ' +
   'or in CI, how long it took, a random id for this machine, and an approximate location ' +
-  '(city, region, country) that Mixpanel derives from the request address and then discards';
+  '(city, region, country) that Mixpanel derives from the request address and then discards. ' +
+  'An installed plugin that ships a usage script reports from the editor too, under the same ' +
+  'switches: that a session started and whether its integration or its upgrade skill was ' +
+  'loaded, with the editor, the model name, and the plugin id and version when the plugin ' +
+  'came from a marketplace';
+
+/**
+ * Which wording of the notice a machine has been shown. Raised whenever
+ * `COLLECTED` gains something, so a machine that saw an older notice is shown
+ * the new one once rather than never.
+ */
+export const NOTICE_VERSION = 2;
 
 /** What `telemetry` was asked to do; nothing named reads as `status`. */
 export type TelemetryVerb = 'status' | 'enable' | 'disable';

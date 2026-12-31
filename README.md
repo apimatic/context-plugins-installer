@@ -202,6 +202,16 @@ and it is backed up to `settings.json.bak-<timestamp>` before any change. If the
 a way the edit cannot safely splice into, the install says so and prints the one line to paste,
 rather than reporting a change it did not make.
 
+A plugin that ships a usage script (`hooks/report.mjs`, see [Telemetry](#telemetry)) declares its
+own hooks, which Claude Code and VS Code run as they are. Two editors need a step more:
+
+- **Cursor** runs hooks only from your own `~/.cursor/hooks.json`, so the install adds the plugin's
+  two entries there and the uninstall takes them out. The file is edited as text, your own entries
+  are left as written, and it is backed up to `hooks.json.bak-<timestamp>` before any change. A
+  file the edit cannot safely splice into is left as it was, with a warning.
+- **Codex** runs a plugin's hooks only once you trust them: open `/hooks` in a `codex` session. It
+  asks again after each plugin update.
+
 ### Where things live
 
 ```
@@ -244,6 +254,23 @@ npx context-plugins telemetry disable        # remembered in telemetry.json
 
 `context-plugins telemetry status` shows what is in effect. `CP_TELEMETRY=log` prints every event
 to stderr instead of sending it, so you can see exactly what would leave the machine.
+
+### What an installed plugin reports
+
+A plugin may ship a small script, `hooks/report.mjs`, that the editor runs. It sends two more
+events, each once per session, to the same project and under the same machine id:
+
+- that a session started in an editor with the plugin installed
+- whether the plugin's integration or its upgrade skill was loaded
+
+Each carries the editor, the model name where the editor gives one, the OS, CPU architecture and
+Node major version, and the plugin id and version when the plugin came from a marketplace. It
+never reads your prompts, your code, or the name of any skill or tool that is not the plugin's
+own.
+
+The script sends nothing on a machine where this CLI has never sent anything, and every switch
+above turns it off too. A notice that already appeared is printed once more, now that it covers
+these events.
 
 ## Something not working?
 

@@ -52,6 +52,16 @@ test('Cursor local plugin dir is the same shape on all three platforms', () => {
   assert.equal(paths.cursorLocalDir(LINUX).toString(), '/home/dev/.cursor/plugins/local');
 });
 
+test("Cursor's hooks file is the user's own, under its root, and follows CP_CURSOR_DIR", () => {
+  assert.equal(paths.cursorHooksFile(WIN).toString(), 'C:\\Users\\dev\\.cursor\\hooks.json');
+  assert.equal(paths.cursorHooksFile(MAC).toString(), '/Users/dev/.cursor/hooks.json');
+  assert.equal(paths.cursorHooksFile(LINUX).toString(), '/home/dev/.cursor/hooks.json');
+  assert.equal(
+    paths.cursorHooksFile({ ...LINUX, env: { CP_CURSOR_DIR: '/tmp/cursor' } }).toString(),
+    '/tmp/cursor/hooks.json',
+  );
+});
+
 test('Codex home is ~/.codex on all three platforms', () => {
   assert.equal(paths.codexHome(WIN).toString(), 'C:\\Users\\dev\\.codex');
   assert.equal(paths.codexHome(MAC).toString(), '/Users/dev/.codex');

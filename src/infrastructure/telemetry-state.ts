@@ -12,6 +12,8 @@ export interface TelemetryState {
   id: string | null;
   enabled?: boolean;
   noticeShown?: boolean;
+  /** The `NOTICE_VERSION` that was shown. Absent on a machine that saw the first wording. */
+  noticeVersion?: number;
 }
 
 /** `null` is a missing file; `unreadable` is a file that exists but cannot be trusted. */
@@ -37,6 +39,7 @@ export function readState(file: FilePath): StateRead {
   const state: TelemetryState = { id: nonEmptyString(parsed.id) ? parsed.id : null };
   if (typeof parsed.enabled === 'boolean') state.enabled = parsed.enabled;
   if (typeof parsed.noticeShown === 'boolean') state.noticeShown = parsed.noticeShown;
+  if (typeof parsed.noticeVersion === 'number') state.noticeVersion = parsed.noticeVersion;
   return state;
 }
 
