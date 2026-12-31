@@ -15,7 +15,7 @@ import {
 import { describeTelemetry } from '../src/prompts/telemetry.js';
 import { MarketplaceLabel } from '../src/types/brand.js';
 import { DomainEvent } from '../src/types/events/domain-event.js';
-import { COLLECTED, type TelemetryValue } from '../src/types/telemetry.js';
+import { COLLECTED, NOTICE_VERSION, type TelemetryValue } from '../src/types/telemetry.js';
 import type { Brand } from '../src/types/brand.js';
 import type { Env, PathOpts } from '../src/types/env.js';
 import type { Telemetry } from '../src/types/ports.js';
@@ -383,10 +383,32 @@ test('an explicit enable/disable may replace an unreadable file; a hand-written 
   assert.equal(state.enabled, true);
 });
 
+// A machine that saw an older wording has the flag and no version. What is
+// collected has grown since, so it is told once more, and only once.
+test('a machine shown an older notice is shown the current one once', async () => {
+  const m = machine();
+  fs.mkdirSync(path.dirname(m.file), { recursive: true });
+  fs.writeFileSync(m.file, JSON.stringify({ id: 'machine-1', noticeShown: true }));
+
+  const t1 = telemetryFor(m, sink());
+  t1.report(installed({ plugin: 'a' }));
+  const first = await flushQuietly(t1);
+  assert.ok(flat(first.err).includes(COLLECTED), 'the new wording is shown');
+  assert.deepEqual(readState(m.file), {
+    id: 'machine-1',
+    noticeShown: true,
+    noticeVersion: NOTICE_VERSION,
+  });
+
+  const t2 = telemetryFor(m, sink());
+  t2.report(installed({ plugin: 'b' }));
+  assert.deepEqual((await flushQuietly(t2)).lines, [], 'and not again');
+});
+
 test('a file that remembers the notice but has no id gets an id and keeps the flag', async () => {
   const m = machine();
   fs.mkdirSync(path.dirname(m.file), { recursive: true });
-  fs.writeFileSync(m.file, JSON.stringify({ noticeShown: true }));
+  fs.writeFileSync(m.file, JSON.stringify({ noticeShown: true, noticeVersion: NOTICE_VERSION }));
   const mixpanel = sink();
   const t = telemetryFor(m, mixpanel);
   t.report(installed({ plugin: 'a' }));

@@ -9,6 +9,7 @@ import type { FetchLike, Telemetry } from '../types/ports.js';
 import type { Result } from '../types/result.js';
 import {
   COLLECTED,
+  NOTICE_VERSION,
   type TelemetryEvent,
   type TelemetryLine,
   type TelemetryOptOut,
@@ -126,7 +127,9 @@ export function createTelemetry({
   };
 
   function disclose(file: FilePath, state: TelemetryState, lines: TelemetryLine[]): void {
-    if (state.noticeShown) return;
+    // By version, not by the flag alone: a machine that saw an older wording
+    // is shown the current one once.
+    if (state.noticeShown && state.noticeVersion === NOTICE_VERSION) return;
     lines.push({
       kind: 'notice',
       text:
@@ -138,7 +141,8 @@ export function createTelemetry({
       // - where an interrupt banked the flag against a notice nobody saw, and
       // `disclose` returns early ever after. A write that fails is the safe
       // direction: the notice simply appears again next run.
-      onShown: () => void writeState(file, { ...state, noticeShown: true }),
+      onShown: () =>
+        void writeState(file, { ...state, noticeShown: true, noticeVersion: NOTICE_VERSION }),
     });
   }
 
